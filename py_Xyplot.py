@@ -93,12 +93,12 @@ class XyplotLoraWeights:
                 ),
                 "first_weight": (
                     "FLOAT",
-                    {"default": 0.0, "min": -10.0, "max": 10.0, "step": 0.01,
+                    {"default": 0.0, "min": -100.0, "max": 100.0, "step": 0.01,
                      "tooltip": "weight_mode = Range 时的起始权重"},
                 ),
                 "last_weight": (
                     "FLOAT",
-                    {"default": 1.0, "min": -10.0, "max": 10.0, "step": 0.01,
+                    {"default": 1.0, "min": -100.0, "max": 100.0, "step": 0.01,
                      "tooltip": "weight_mode = Range 时的结束权重"},
                 ),
                 "weight_target": (
@@ -108,7 +108,7 @@ class XyplotLoraWeights:
                 ),
                 "fixed_weight": (
                     "FLOAT",
-                    {"default": 1.0, "min": -10.0, "max": 10.0, "step": 0.01,
+                    {"default": 1.0, "min": -100.0, "max": 100.0, "step": 0.01,
                      "tooltip": "未被扫描的一方固定使用的强度"},
                 ),
             },
