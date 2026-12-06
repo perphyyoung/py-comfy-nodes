@@ -15,6 +15,7 @@ from .py_FileReader import FileReader
 from .py_FileWriter import FileWriter
 from .py_TextConcatMulti import TextConcatMulti
 from .py_PromptList import PromptList
+from .py_PromptLines import PromptLines
 from .py_Xyplot import XyplotLoraWeights
 
 # 节点类映射字典
@@ -28,6 +29,7 @@ NODE_CLASS_MAPPINGS = {
     "FileWriter": FileWriter,  # 文件写入节点
     "TextConcatMulti": TextConcatMulti,  # 多文本拼接节点
     "PromptList": PromptList,  # 提示列表节点
+    "PromptLines": PromptLines,  # 带行号的提示行节点
     "XyplotLoraWeights": XyplotLoraWeights,  # 同一 LoRA 多权重 XY 轴节点
 }
 
@@ -42,6 +44,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "FileWriter": "py-utils: File Writer",
     "TextConcatMulti": "py-utils: Text Concat Multi",
     "PromptList": "py-utils: Prompt List",
+    "PromptLines": "py-utils: Prompt Lines",
     "XyplotLoraWeights": "py-utils: XYPlot LoRA Weights",
 }
 
