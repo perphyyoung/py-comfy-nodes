@@ -4,7 +4,53 @@ import { canonicalText } from "./canonicalText.js";
 const MIN_VISIBLE_LINES = 1; // 默认最小显示行数
 const WIDGET_MARGIN = 3; // 与其它节点一致的紧凑边距
 const ACTION_WIDGET_NAME = "actions"; // 按钮行控件名
-const ACTION_ROW_HEIGHT = 26; // 按钮行高度
+const ACTION_ROW_HEIGHT = 18; // 固定高度：容纳 12px 文字 + 边框
+const ACTION_MARGIN = 1;
+const RESIZE_HANDLE_WIDTH = 16; // 右下角缩放手柄宽度
+const ACTION_STYLE_ID = "py-multiline-actions-style";
+
+// 按钮行不拦截鼠标：空白区域（含右下角 resize 热区）直接落到 canvas，只有按钮本身可点
+function injectActionStyles() {
+    if (document.getElementById(ACTION_STYLE_ID)) return;
+    const style = document.createElement("style");
+    style.id = ACTION_STYLE_ID;
+    style.textContent = `
+.dom-widget:has(.py-actions-row),
+.py-actions-host {
+    pointer-events: none !important;
+}
+.py-actions-row {
+    box-sizing: border-box;
+    padding: 0;
+    pointer-events: none;
+}
+.py-actions-row button {
+    pointer-events: auto;
+}
+.py-actions-resize {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: ${RESIZE_HANDLE_WIDTH}px;
+    cursor: nwse-resize;
+    pointer-events: auto;
+    touch-action: none;
+}
+.py-actions-resize::after {
+    content: "";
+    position: absolute;
+    right: 5px;
+    bottom: 2px;
+    width: 7px;
+    height: 7px;
+    border-right: 1px solid var(--border-color, #666);
+    border-bottom: 1px solid var(--border-color, #666);
+    opacity: 0.5;
+}
+`;
+    document.head.appendChild(style);
+}
 
 // 按 textarea 实际样式计算可见行的内容高度（不含 DOM widget 的 margin）
 function getOneLineHeight(textarea) {
@@ -55,9 +101,14 @@ function createActionButton(label, title, onClick) {
     button.type = "button";
     button.textContent = label;
     button.title = title;
-    button.style.flex = "1 1 0";
+    button.style.flex = "0 0 auto"; // 宽度只由文本决定，不随节点变宽
     button.style.minWidth = "0";
+    button.style.boxSizing = "border-box";
     button.style.height = "100%";
+    button.style.display = "flex";
+    button.style.alignItems = "center";
+    button.style.justifyContent = "center";
+    button.style.lineHeight = "1";
     button.style.padding = "0 8px";
     button.style.border = "1px solid var(--border-color, #444)";
     button.style.borderRadius = "6px";
@@ -105,6 +156,56 @@ async function copyToClipboard(text) {
     }
 }
 
+// 右下角空白区作为缩放手柄：直接改节点宽高，不依赖 canvas 的 15px 热区
+function attachResizeHandle(node, row) {
+    const handle = document.createElement("div");
+    handle.className = "py-actions-resize";
+    handle.title = "拖动调整节点大小";
+
+    handle.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+
+        const scale = app.canvas?.ds?.scale || 1;
+        const startX = event.clientX;
+        const startY = event.clientY;
+        const [startWidth, startHeight] = node.size;
+        const [minWidth, minHeight] = node.computeSize();
+        const previousCursor = document.body.style.cursor;
+        document.body.style.cursor = "nwse-resize";
+        handle.setPointerCapture?.(event.pointerId);
+
+        const onMove = (moveEvent) => {
+            moveEvent.preventDefault();
+            moveEvent.stopPropagation();
+            const dx = (moveEvent.clientX - startX) / scale;
+            const dy = (moveEvent.clientY - startY) / scale;
+            node.setSize([
+                Math.max(minWidth, startWidth + dx),
+                Math.max(minHeight, startHeight + dy),
+            ]);
+            app.graph?.setDirtyCanvas(true, true);
+        };
+
+        const finish = (upEvent) => {
+            upEvent.preventDefault?.();
+            upEvent.stopPropagation?.();
+            document.body.style.cursor = previousCursor;
+            handle.removeEventListener("pointermove", onMove);
+            handle.removeEventListener("pointerup", finish);
+            handle.removeEventListener("pointercancel", finish);
+            handle.releasePointerCapture?.(upEvent.pointerId);
+        };
+
+        handle.addEventListener("pointermove", onMove);
+        handle.addEventListener("pointerup", finish);
+        handle.addEventListener("pointercancel", finish);
+    });
+
+    row.appendChild(handle);
+}
+
 app.registerExtension({
     name: "py-comfy-nodes.MultilineTextNormalizer",
     async beforeRegisterNodeDef(nodeType, nodeData) {
@@ -127,9 +228,14 @@ app.registerExtension({
 
             // 按钮行：规范化 + 复制，同一行左右排布节省高度
             if (!this.widgets.some((widget) => widget.name === ACTION_WIDGET_NAME)) {
+                injectActionStyles();
+
                 const row = document.createElement("div");
+                row.classList.add("py-actions-row");
+                row.style.position = "relative";
                 row.style.display = "flex";
                 row.style.alignItems = "stretch";
+                row.style.justifyContent = "center";
                 row.style.gap = "6px";
                 row.style.width = "100%";
                 row.style.height = "100%";
@@ -161,17 +267,24 @@ app.registerExtension({
 
                 row.appendChild(normalizeButton);
                 row.appendChild(copyButton);
+                attachResizeHandle(this, row);
 
                 const actionWidget = this.addDOMWidget(ACTION_WIDGET_NAME, "customtext", row, {
                     serialize: false,
                     getValue: () => "",
                     setValue: () => {},
-                    getMinHeight: () => ACTION_ROW_HEIGHT + WIDGET_MARGIN * 2,
+                    getMinHeight: () => ACTION_ROW_HEIGHT + ACTION_MARGIN * 2,
+                    getMaxHeight: () => ACTION_ROW_HEIGHT + ACTION_MARGIN * 2,
                 });
                 actionWidget.serialize = false;
                 actionWidget.options.serialize = false;
-                actionWidget.options.margin = WIDGET_MARGIN;
+                actionWidget.options.margin = ACTION_MARGIN;
                 actionWidget.computeSize = null;
+
+                // 兼容不支持 :has 的内核：给挂载容器补一个类
+                requestAnimationFrame(() => {
+                    row.parentElement?.classList.add("py-actions-host");
+                });
             }
 
             // 首次布局可能发生在挂载前，挂载后按真实字号修正高度
