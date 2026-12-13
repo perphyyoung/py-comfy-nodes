@@ -17,6 +17,7 @@ from .py_TextConcatMulti import TextConcatMulti
 from .py_PromptList import PromptList
 from .py_PromptLines import PromptLines
 from .py_MultilineTextNormalizer import MultilineTextNormalizer
+from .py_TextPreview import TextPreview
 from .py_Xyplot import XyplotLoraWeights
 
 # 节点类映射字典
@@ -32,6 +33,7 @@ NODE_CLASS_MAPPINGS = {
     "PromptList": PromptList,  # 提示列表节点
     "PromptLines": PromptLines,  # 带行号的提示行节点
     "MultilineTextNormalizer": MultilineTextNormalizer,  # 多行文本规范化节点
+    "TextPreview": TextPreview,  # 文本预览节点（透传并显示）
     "XyplotLoraWeights": XyplotLoraWeights,  # 同一 LoRA 多权重 XY 轴节点
 }
 
@@ -48,6 +50,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "PromptList": "py-utils: Prompt List",
     "PromptLines": "py-utils: Prompt Lines",
     "MultilineTextNormalizer": "py-utils: Multiline Text Normalizer",
+    "TextPreview": "py-utils: Text Preview",
     "XyplotLoraWeights": "py-utils: XYPlot LoRA Weights",
 }
 
