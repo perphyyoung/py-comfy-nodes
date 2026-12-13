@@ -25,7 +25,26 @@ function injectActionStyles() {
     pointer-events: none;
 }
 .py-actions-row button {
+    position: relative;
     pointer-events: auto;
+}
+.py-action-check {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    color: #7bd88f;
+    font-weight: 600;
+}
+.py-actions-row button.is-checked .py-action-label {
+    visibility: hidden;
+}
+.py-actions-row button.is-checked .py-action-check {
+    display: flex;
 }
 .py-actions-resize {
     position: absolute;
@@ -99,8 +118,19 @@ function normalizeInPlace(node, widget) {
 function createActionButton(label, title, onClick) {
     const button = document.createElement("button");
     button.type = "button";
-    button.textContent = label;
     button.title = title;
+
+    const labelElement = document.createElement("span");
+    labelElement.className = "py-action-label";
+    labelElement.textContent = label;
+
+    const checkElement = document.createElement("span");
+    checkElement.className = "py-action-check";
+    checkElement.textContent = "✓";
+
+    button.appendChild(labelElement);
+    button.appendChild(checkElement);
+
     button.style.flex = "0 0 auto"; // 宽度只由文本决定，不随节点变宽
     button.style.minWidth = "0";
     button.style.boxSizing = "border-box";
@@ -127,6 +157,15 @@ function createActionButton(label, title, onClick) {
         onClick();
     });
     return button;
+}
+
+// 点击后短暂显示对号，不改按钮文字与宽度
+function flashCheck(button) {
+    button.classList.add("is-checked");
+    clearTimeout(button._checkTimer);
+    button._checkTimer = setTimeout(() => {
+        button.classList.remove("is-checked");
+    }, 900);
 }
 
 // 复制到剪贴板：优先 Clipboard API，失败时回退到 execCommand
@@ -243,7 +282,10 @@ app.registerExtension({
                 const normalizeButton = createActionButton(
                     "规范化",
                     "清理多余空白",
-                    () => normalizeInPlace(this, textWidget)
+                    () => {
+                        normalizeInPlace(this, textWidget);
+                        flashCheck(normalizeButton);
+                    }
                 );
 
                 const copyButton = createActionButton(
@@ -253,15 +295,7 @@ app.registerExtension({
                         const text =
                             typeof textWidget.value === "string" ? textWidget.value : "";
                         const ok = await copyToClipboard(text);
-                        if (!ok) return;
-
-                        const original = copyButton.textContent;
-                        copyButton.textContent = "已复制";
-                        copyButton.disabled = true;
-                        setTimeout(() => {
-                            copyButton.textContent = original;
-                            copyButton.disabled = false;
-                        }, 1000);
+                        if (ok) flashCheck(copyButton);
                     }
                 );
 
