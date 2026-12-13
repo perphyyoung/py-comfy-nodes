@@ -195,6 +195,31 @@ async function copyToClipboard(text) {
     }
 }
 
+// 用剪贴板内容整体替换文本，等价于全选 + Ctrl+V
+async function pasteIntoTextarea(node, widget) {
+    if (!navigator.clipboard?.readText) return false;
+
+    try {
+        const text = await navigator.clipboard.readText();
+        if (typeof text !== "string") return false;
+
+        widget.value = text;
+
+        const textarea = widget.element;
+        if (textarea instanceof HTMLTextAreaElement) {
+            textarea.value = text;
+            textarea.focus({ preventScroll: true });
+            textarea.setSelectionRange(text.length, text.length);
+        }
+
+        app.graph?.setDirtyCanvas(true, true);
+        node.setDirtyCanvas?.(true, true);
+        return true;
+    } catch (error) {
+        return false;
+    }
+}
+
 // 右下角空白区作为缩放手柄：直接改节点宽高，不依赖 canvas 的 15px 热区
 function attachResizeHandle(node, row) {
     const handle = document.createElement("div");
@@ -279,6 +304,15 @@ app.registerExtension({
                 row.style.width = "100%";
                 row.style.height = "100%";
 
+                const pasteButton = createActionButton(
+                    "粘贴",
+                    "用剪贴板内容替换文本",
+                    async () => {
+                        const ok = await pasteIntoTextarea(this, textWidget);
+                        if (ok) flashCheck(pasteButton);
+                    }
+                );
+
                 const normalizeButton = createActionButton(
                     "规范化",
                     "清理多余空白",
@@ -299,6 +333,7 @@ app.registerExtension({
                     }
                 );
 
+                row.appendChild(pasteButton);
                 row.appendChild(normalizeButton);
                 row.appendChild(copyButton);
                 attachResizeHandle(this, row);
