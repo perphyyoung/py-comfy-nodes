@@ -7,6 +7,7 @@ const ACTION_WIDGET_NAME = "actions"; // 按钮行控件名
 const ACTION_ROW_HEIGHT = 18; // 固定高度：容纳 12px 文字 + 边框
 const ACTION_MARGIN = 1;
 const RESIZE_HANDLE_WIDTH = 16; // 右下角缩放手柄宽度
+const OUTPUT_SLOT_INSET = 48; // 按钮行右侧给 text 输出标签/圆点留位
 const ACTION_STYLE_ID = "py-multiline-actions-style";
 
 // 按钮行不拦截鼠标：空白区域（含右下角 resize 热区）直接落到 canvas，只有按钮本身可点
@@ -18,8 +19,20 @@ function injectActionStyles() {
 .dom-widget:has(.py-actions-row),
 .py-actions-host {
     pointer-events: none !important;
+    overflow: visible !important;
+}
+.py-actions-layer {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
 }
 .py-actions-row {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: ${OUTPUT_SLOT_INSET}px;
+    height: ${ACTION_ROW_HEIGHT}px;
     box-sizing: border-box;
     padding: 0;
     pointer-events: none;
@@ -48,10 +61,10 @@ function injectActionStyles() {
 }
 .py-actions-resize {
     position: absolute;
-    top: 0;
     right: 0;
     bottom: 0;
     width: ${RESIZE_HANDLE_WIDTH}px;
+    height: 16px;
     cursor: nwse-resize;
     pointer-events: auto;
     touch-action: none;
@@ -221,7 +234,7 @@ async function pasteIntoTextarea(node, widget) {
 }
 
 // 右下角空白区作为缩放手柄：直接改节点宽高，不依赖 canvas 的 15px 热区
-function attachResizeHandle(node, row) {
+function attachResizeHandle(node, parent) {
     const handle = document.createElement("div");
     handle.className = "py-actions-resize";
     handle.title = "拖动调整节点大小";
@@ -267,7 +280,7 @@ function attachResizeHandle(node, row) {
         handle.addEventListener("pointercancel", finish);
     });
 
-    row.appendChild(handle);
+    parent.appendChild(handle);
 }
 
 app.registerExtension({
@@ -290,19 +303,19 @@ app.registerExtension({
                     : 50;
             textWidget.computeSize = null;
 
-            // 按钮行：规范化 + 复制，同一行左右排布节省高度
+            // 按钮浮层：宿主层 0 高度，按钮浮到 text 输出行，缩放手柄留在右下角
             if (!this.widgets.some((widget) => widget.name === ACTION_WIDGET_NAME)) {
                 injectActionStyles();
 
+                const host = document.createElement("div");
+                host.className = "py-actions-layer";
+
                 const row = document.createElement("div");
                 row.classList.add("py-actions-row");
-                row.style.position = "relative";
                 row.style.display = "flex";
                 row.style.alignItems = "stretch";
                 row.style.justifyContent = "center";
                 row.style.gap = "6px";
-                row.style.width = "100%";
-                row.style.height = "100%";
 
                 const pasteButton = createActionButton(
                     "粘贴",
@@ -336,23 +349,51 @@ app.registerExtension({
                 row.appendChild(pasteButton);
                 row.appendChild(normalizeButton);
                 row.appendChild(copyButton);
-                attachResizeHandle(this, row);
+                host.appendChild(row);
+                attachResizeHandle(this, host);
 
-                const actionWidget = this.addDOMWidget(ACTION_WIDGET_NAME, "customtext", row, {
+                const actionWidget = this.addDOMWidget(ACTION_WIDGET_NAME, "customtext", host, {
                     serialize: false,
                     getValue: () => "",
                     setValue: () => {},
-                    getMinHeight: () => ACTION_ROW_HEIGHT + ACTION_MARGIN * 2,
-                    getMaxHeight: () => ACTION_ROW_HEIGHT + ACTION_MARGIN * 2,
+                    getMinHeight: () => ACTION_MARGIN * 2,
+                    getMaxHeight: () => ACTION_MARGIN * 2,
                 });
                 actionWidget.serialize = false;
                 actionWidget.options.serialize = false;
                 actionWidget.options.margin = ACTION_MARGIN;
                 actionWidget.computeSize = null;
 
+                // 把按钮行从宿主层（节点底部）平移到 text 输出槽那一行
+                const updateFloatingRow = () => {
+                    requestAnimationFrame(() => {
+                        const outputPos = this.getOutputPos?.(0);
+                        const outputCenter = outputPos
+                            ? outputPos[1] - this.pos[1]
+                            : null;
+                        if (outputCenter == null) {
+                            row.style.transform = "";
+                            return;
+                        }
+                        const hostTop = actionWidget.y + ACTION_MARGIN;
+                        const offset =
+                            outputCenter - (hostTop + ACTION_ROW_HEIGHT / 2);
+                        row.style.transform = `translateY(${offset}px)`;
+                    });
+                };
+                this._pyActionsUpdate = updateFloatingRow;
+                updateFloatingRow();
+
+                const originalOnResize = this.onResize;
+                this.onResize = function () {
+                    const resizeResult = originalOnResize?.apply(this, arguments);
+                    this._pyActionsUpdate?.();
+                    return resizeResult;
+                };
+
                 // 兼容不支持 :has 的内核：给挂载容器补一个类
                 requestAnimationFrame(() => {
-                    row.parentElement?.classList.add("py-actions-host");
+                    host.parentElement?.classList.add("py-actions-host");
                 });
             }
 
@@ -361,7 +402,9 @@ app.registerExtension({
             const originalConfigure = this.configure;
             this.configure = function () {
                 configuredFromWorkflow = true;
-                return originalConfigure.apply(this, arguments);
+                const configureResult = originalConfigure.apply(this, arguments);
+                this._pyActionsUpdate?.();
+                return configureResult;
             };
             requestAnimationFrame(() => {
                 const neededHeight = this.computeSize()[1];
@@ -369,6 +412,7 @@ app.registerExtension({
                 if (!configuredFromWorkflow || this.size[1] < neededHeight) {
                     this.setSize([this.size[0], neededHeight]);
                 }
+                this._pyActionsUpdate?.();
             });
 
             return result;
