@@ -1,13 +1,22 @@
 import { app } from "../../scripts/app.js";
 import { canonicalText } from "./canonicalText.js";
 
-const MIN_VISIBLE_LINES = 1; // 默认最小显示行数
-const WIDGET_MARGIN = 3; // 与其它节点一致的紧凑边距
+// ===== 节点外观配置：常规调整只需要改这里 =====
+const UI = {
+    minVisibleLines: 1, // 文本框最小显示行数
+    textMargin: 3, // 文本框四周留白
+    actionRowHeight: 22, // 按钮高度：增大按钮改这里
+    actionMargin: 0, // 按钮行上下间隔：越小越紧凑
+    actionGap: 6, // 按钮之间的水平间距
+    actionRightInset: 48, // 按钮行右侧给 text 输出标签/圆点留的宽度
+    buttonPaddingX: 6, // 按钮左右内边距：影响按钮宽度
+    buttonFontSize: 18, // 按钮字号
+    buttonRadius: 6, // 按钮圆角
+    feedbackMs: 900, // 点击后对号显示时长
+    resizeHandleSize: 16, // 右下角缩放手柄尺寸
+};
+
 const ACTION_WIDGET_NAME = "actions"; // 按钮行控件名
-const ACTION_ROW_HEIGHT = 18; // 固定高度：容纳 12px 文字 + 边框
-const ACTION_MARGIN = 1;
-const RESIZE_HANDLE_WIDTH = 16; // 右下角缩放手柄宽度
-const OUTPUT_SLOT_INSET = 48; // 按钮行右侧给 text 输出标签/圆点留位
 const ACTION_STYLE_ID = "py-multiline-actions-style";
 
 // 按钮行不拦截鼠标：空白区域（含右下角 resize 热区）直接落到 canvas，只有按钮本身可点
@@ -31,8 +40,8 @@ function injectActionStyles() {
     position: absolute;
     top: 0;
     left: 0;
-    right: ${OUTPUT_SLOT_INSET}px;
-    height: ${ACTION_ROW_HEIGHT}px;
+    right: ${UI.actionRightInset}px;
+    height: ${UI.actionRowHeight}px;
     box-sizing: border-box;
     padding: 0;
     pointer-events: none;
@@ -63,8 +72,8 @@ function injectActionStyles() {
     position: absolute;
     right: 0;
     bottom: 0;
-    width: ${RESIZE_HANDLE_WIDTH}px;
-    height: 16px;
+    width: ${UI.resizeHandleSize}px;
+    height: ${UI.resizeHandleSize}px;
     cursor: nwse-resize;
     pointer-events: auto;
     touch-action: none;
@@ -91,7 +100,7 @@ function getOneLineHeight(textarea) {
     const lineHeight = parseFloat(styles.lineHeight) || fontSize * 1.4;
     const paddingY =
         (parseFloat(styles.paddingTop) || 0) + (parseFloat(styles.paddingBottom) || 0);
-    return Math.ceil(lineHeight * MIN_VISIBLE_LINES + paddingY);
+    return Math.ceil(lineHeight * UI.minVisibleLines + paddingY);
 }
 
 // 就地规范化 widget 内容：不新增节点、不改输出链路
@@ -152,13 +161,13 @@ function createActionButton(label, title, onClick) {
     button.style.alignItems = "center";
     button.style.justifyContent = "center";
     button.style.lineHeight = "1";
-    button.style.padding = "0 8px";
+    button.style.padding = `0 ${UI.buttonPaddingX}px`;
     button.style.border = "1px solid var(--border-color, #444)";
-    button.style.borderRadius = "6px";
+    button.style.borderRadius = `${UI.buttonRadius}px`;
     button.style.background = "var(--comfy-input-bg, #222)";
     button.style.color = "var(--input-text, #ddd)";
     button.style.fontFamily = "inherit";
-    button.style.fontSize = "12px";
+    button.style.fontSize = `${UI.buttonFontSize}px`;
     button.style.cursor = "pointer";
     button.style.overflow = "hidden";
     button.style.textOverflow = "ellipsis";
@@ -178,7 +187,7 @@ function flashCheck(button) {
     clearTimeout(button._checkTimer);
     button._checkTimer = setTimeout(() => {
         button.classList.remove("is-checked");
-    }, 900);
+    }, UI.feedbackMs);
 }
 
 // 复制到剪贴板：优先 Clipboard API，失败时回退到 execCommand
@@ -296,10 +305,10 @@ app.registerExtension({
             if (!textWidget) return result;
 
             // 紧凑布局：默认最小高度按 1 行计算，字号变化时自动跟随
-            textWidget.options.margin = WIDGET_MARGIN;
+            textWidget.options.margin = UI.textMargin;
             textWidget.options.getMinHeight = () =>
                 textWidget.element instanceof HTMLTextAreaElement
-                    ? getOneLineHeight(textWidget.element) + WIDGET_MARGIN * 2
+                    ? getOneLineHeight(textWidget.element) + UI.textMargin * 2
                     : 50;
             textWidget.computeSize = null;
 
@@ -315,7 +324,7 @@ app.registerExtension({
                 row.style.display = "flex";
                 row.style.alignItems = "stretch";
                 row.style.justifyContent = "center";
-                row.style.gap = "6px";
+                row.style.gap = `${UI.actionGap}px`;
 
                 const pasteButton = createActionButton(
                     "粘贴",
@@ -356,12 +365,12 @@ app.registerExtension({
                     serialize: false,
                     getValue: () => "",
                     setValue: () => {},
-                    getMinHeight: () => ACTION_MARGIN * 2,
-                    getMaxHeight: () => ACTION_MARGIN * 2,
+                    getMinHeight: () => UI.actionMargin * 2,
+                    getMaxHeight: () => UI.actionMargin * 2,
                 });
                 actionWidget.serialize = false;
                 actionWidget.options.serialize = false;
-                actionWidget.options.margin = ACTION_MARGIN;
+                actionWidget.options.margin = UI.actionMargin;
                 actionWidget.computeSize = null;
 
                 // 把按钮行从宿主层（节点底部）平移到 text 输出槽那一行
@@ -375,9 +384,9 @@ app.registerExtension({
                             row.style.transform = "";
                             return;
                         }
-                        const hostTop = actionWidget.y + ACTION_MARGIN;
+                        const hostTop = actionWidget.y + UI.actionMargin;
                         const offset =
-                            outputCenter - (hostTop + ACTION_ROW_HEIGHT / 2);
+                            outputCenter - (hostTop + UI.actionRowHeight / 2);
                         row.style.transform = `translateY(${offset}px)`;
                     });
                 };
