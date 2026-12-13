@@ -3,6 +3,8 @@ import { canonicalText } from "./canonicalText.js";
 
 const MIN_VISIBLE_LINES = 1; // 默认最小显示行数
 const WIDGET_MARGIN = 3; // 与其它节点一致的紧凑边距
+const ACTION_WIDGET_NAME = "actions"; // 按钮行控件名
+const ACTION_ROW_HEIGHT = 26; // 按钮行高度
 
 // 按 textarea 实际样式计算可见行的内容高度（不含 DOM widget 的 margin）
 function getOneLineHeight(textarea) {
@@ -47,6 +49,62 @@ function normalizeInPlace(node, widget) {
     node.setDirtyCanvas?.(true, true);
 }
 
+// 创建与节点风格一致的半宽按钮
+function createActionButton(label, title, onClick) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.title = title;
+    button.style.flex = "1 1 0";
+    button.style.minWidth = "0";
+    button.style.height = "100%";
+    button.style.padding = "0 8px";
+    button.style.border = "1px solid var(--border-color, #444)";
+    button.style.borderRadius = "6px";
+    button.style.background = "var(--comfy-input-bg, #222)";
+    button.style.color = "var(--input-text, #ddd)";
+    button.style.fontFamily = "inherit";
+    button.style.fontSize = "12px";
+    button.style.cursor = "pointer";
+    button.style.overflow = "hidden";
+    button.style.textOverflow = "ellipsis";
+    button.style.whiteSpace = "nowrap";
+    button.addEventListener("pointerdown", (event) => event.stopPropagation());
+    button.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        onClick();
+    });
+    return button;
+}
+
+// 复制到剪贴板：优先 Clipboard API，失败时回退到 execCommand
+async function copyToClipboard(text) {
+    if (!text) return false;
+    try {
+        if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(text);
+            return true;
+        }
+    } catch (error) {
+        // 继续走回退方案
+    }
+
+    try {
+        const helper = document.createElement("textarea");
+        helper.value = text;
+        helper.style.position = "fixed";
+        helper.style.opacity = "0";
+        document.body.appendChild(helper);
+        helper.select();
+        const ok = document.execCommand("copy");
+        helper.remove();
+        return ok;
+    } catch (error) {
+        return false;
+    }
+}
+
 app.registerExtension({
     name: "py-comfy-nodes.MultilineTextNormalizer",
     async beforeRegisterNodeDef(nodeType, nodeData) {
@@ -67,11 +125,53 @@ app.registerExtension({
                     : 50;
             textWidget.computeSize = null;
 
-            // 「规范化」按钮：点击后就地清理 textarea 中的多余空白
-            if (!this.widgets.some((widget) => widget.name === "规范化")) {
-                this.addWidget("button", "规范化", null, () => {
-                    normalizeInPlace(this, textWidget);
+            // 按钮行：规范化 + 复制，同一行左右排布节省高度
+            if (!this.widgets.some((widget) => widget.name === ACTION_WIDGET_NAME)) {
+                const row = document.createElement("div");
+                row.style.display = "flex";
+                row.style.alignItems = "stretch";
+                row.style.gap = "6px";
+                row.style.width = "100%";
+                row.style.height = "100%";
+
+                const normalizeButton = createActionButton(
+                    "规范化",
+                    "清理多余空白",
+                    () => normalizeInPlace(this, textWidget)
+                );
+
+                const copyButton = createActionButton(
+                    "复制",
+                    "复制当前文本",
+                    async () => {
+                        const text =
+                            typeof textWidget.value === "string" ? textWidget.value : "";
+                        const ok = await copyToClipboard(text);
+                        if (!ok) return;
+
+                        const original = copyButton.textContent;
+                        copyButton.textContent = "已复制";
+                        copyButton.disabled = true;
+                        setTimeout(() => {
+                            copyButton.textContent = original;
+                            copyButton.disabled = false;
+                        }, 1000);
+                    }
+                );
+
+                row.appendChild(normalizeButton);
+                row.appendChild(copyButton);
+
+                const actionWidget = this.addDOMWidget(ACTION_WIDGET_NAME, "customtext", row, {
+                    serialize: false,
+                    getValue: () => "",
+                    setValue: () => {},
+                    getMinHeight: () => ACTION_ROW_HEIGHT + WIDGET_MARGIN * 2,
                 });
+                actionWidget.serialize = false;
+                actionWidget.options.serialize = false;
+                actionWidget.options.margin = WIDGET_MARGIN;
+                actionWidget.computeSize = null;
             }
 
             // 首次布局可能发生在挂载前，挂载后按真实字号修正高度
